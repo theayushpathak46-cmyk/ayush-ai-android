@@ -7,9 +7,21 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.speech.tts.TextToSpeech;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     final int BG=Color.rgb(10,17,29), PANEL=Color.rgb(23,35,51), GREEN=Color.rgb(91,222,157), MUTED=Color.rgb(174,190,207);
@@ -22,6 +34,18 @@ public class MainActivity extends Activity {
     String currentTab="Home", currentSubject="Mathematics Standard", currentChapter="";
     TextView timerDisplay;
     Map<String,List<String>> courses=new LinkedHashMap<>();
+    final ArrayList<ChatMessage> chatHistory=new ArrayList<>();
+    final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
+    LinearLayout chatMessages;
+    TextView chatStatus;
+    EditText chatInput;
+    Button sendButton;
+
+    static class ChatMessage {
+        final String role;
+        final String text;
+        ChatMessage(String role,String text){this.role=role;this.text=text;}
+    }
 
     int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     GradientDrawable bg(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(r));return d;}
@@ -43,11 +67,11 @@ public class MainActivity extends Activity {
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);setContentView(page);
         ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(17),dp(18),dp(17),dp(20));scroll.addView(content,new ScrollView.LayoutParams(-1,-2));page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=new LinearLayout(this);nav.setPadding(dp(4),dp(7),dp(4),dp(7));nav.setBackgroundColor(Color.rgb(15,25,39));page.addView(nav,new LinearLayout.LayoutParams(-1,dp(62)));
-        String[] tabs={"Home","Classroom","Daily Plan","Progress","Papers"};
+        String[] tabs={"Home","Classroom","AI Tutor","Daily Plan","Progress","Papers"};
         for(final String s:tabs){Button b=button(s);b.setTextSize(10);b.setPadding(0,0,0,0);nav.addView(b,new LinearLayout.LayoutParams(0,-1,1));b.setOnClickListener(new View.OnClickListener(){public void onClick(View v){showTab(s);}});}
     }
     void showTab(String tab){currentTab=tab;content.removeAllViews();
-        if(tab.equals("Home"))home(); else if(tab.equals("Classroom"))classroom(); else if(tab.equals("Daily Plan"))daily(); else if(tab.equals("Progress"))progress(); else papers();
+        if(tab.equals("Home"))home(); else if(tab.equals("Classroom"))classroom(); else if(tab.equals("AI Tutor"))aiTutor(); else if(tab.equals("Daily Plan"))daily(); else if(tab.equals("Progress"))progress(); else papers();
     }
     void brand(){TextView t=text("AYUSH AI   •   CLASS 10 / BOARD 2027",12,GREEN);t.setTypeface(null,Typeface.BOLD);content.addView(t);gap(content,8);}
     void home(){
@@ -56,6 +80,7 @@ public class MainActivity extends Activity {
         LinearLayout grid=panel(content);heading(grid,"YOUR STUDY TOOLS");String[][] tools={{"📚  Chapter Classroom","Lessons, summaries and practice"},{"🗓  Daily Study Plan","What to study and how"},{"📈  Progress Report","Track completed chapters"},{"📝  Sample Papers","Practice and check answers"}};
         for(String[] item:tools){TextView row=text(item[0]+"\n"+item[1],16,Color.WHITE);row.setPadding(0,dp(8),0,dp(8));grid.addView(row);}
         LinearLayout ai=panel(content);heading(ai,"VOICE COACH");ai.addView(text("Select a chapter and tap “Read lesson aloud” to hear the lesson text.",14,Color.WHITE));Button speak=button("Speak study motivation");ai.addView(speak);speak.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(tts!=null)tts.speak("You can do this, Ayush. Focus on one small task at a time. Start your study session now.",TextToSpeech.QUEUE_FLUSH,null,"home");}});
+        LinearLayout tutor=panel(content);heading(tutor,"AI STUDY TUTOR");tutor.addView(text("Ask questions about your Class 10 subjects and get explanations.",14,Color.WHITE));Button ask=button("Open full-screen AI Tutor");tutor.addView(ask);ask.setOnClickListener(new View.OnClickListener(){public void onClick(View v){showTab("AI Tutor");}});
     }
     void classroom(){
         brand();content.addView(text("Chapter Classroom",25,Color.WHITE));content.addView(text("Choose a subject, then open a chapter.",13,MUTED));gap(content,12);
@@ -65,6 +90,166 @@ public class MainActivity extends Activity {
         TextView detail=text("Lesson format: concept explanation → short summary → key terms/formulas → solved examples → important questions → MCQ practice → PYQ practice.",13,MUTED);list.addView(detail);
         Button read=button("Read lesson aloud");list.addView(read);read.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(tts!=null)tts.speak(lesson.getText()+" "+detail.getText(),TextToSpeech.QUEUE_FLUSH,null,"lesson");}});
         subject.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> a){}public void onItemSelected(AdapterView<?> a,View v,int pos,long id){currentSubject=names[pos];List<String> arr=courses.get(currentSubject);chapter[0].setAdapter(new ArrayAdapter<>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,arr));chapter[0].setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long i){currentChapter=arr.get(p);lesson.setText(currentChapter);detail.setText("Study this chapter in this order:\n1. Watch/read the concept lesson.\n2. Learn the short summary and definitions.\n3. Practise NCERT examples and exercises.\n4. Attempt important and competency-based questions.\n5. Solve PYQs and review mistakes.\n\nFull verified lecture notes, chapter-specific question banks and PYQ solutions are content modules to be added; this starter screen does not contain all those materials yet.");}});}});
+    }
+    void aiTutor(){
+        brand();
+        content.addView(text("AI Study Tutor",26,Color.WHITE));
+        content.addView(text("Your Class 10 learning companion",14,MUTED));
+        gap(content,12);
+
+        final String savedKey=getPreferences(0).getString("gemini_api_key","");
+        if(savedKey.isEmpty()){
+            LinearLayout setup=panel(content);
+            heading(setup,"CONNECT GEMINI");
+            setup.addView(text("Paste your Gemini API key to start chatting. Get a key at Google AI Studio. The key is stored on this device and sent to Google to answer your questions.",14,Color.WHITE));
+            gap(setup,8);
+            final EditText keyInput=new EditText(this);
+            keyInput.setSingleLine(true);
+            keyInput.setHint("Gemini API key");
+            keyInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            keyInput.setTextColor(Color.WHITE);
+            keyInput.setHintTextColor(MUTED);
+            setup.addView(keyInput,new LinearLayout.LayoutParams(-1,dp(52)));
+            Button save=button("Save key and start chatting");
+            setup.addView(save);
+            save.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
+                String key=keyInput.getText().toString().trim();
+                if(key.isEmpty()){keyInput.setError("Enter your Gemini API key");return;}
+                getPreferences(0).edit().putString("gemini_api_key",key).apply();
+                showTab("AI Tutor");
+            }});
+            setup.addView(text("Never share your API key. You can remove or replace it in this screen.",12,MUTED));
+            return;
+        }
+
+        LinearLayout chatPanel=panel(content);
+        LinearLayout top=new LinearLayout(this);
+        top.setOrientation(0);
+        TextView connected=text("Gemini connected",13,GREEN);
+        connected.setTypeface(null,Typeface.BOLD);
+        top.addView(connected,new LinearLayout.LayoutParams(0,-2,1));
+        Button change=button("Change key");
+        change.setTextSize(11);
+        top.addView(change);
+        change.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
+            getPreferences(0).edit().remove("gemini_api_key").apply();
+            showTab("AI Tutor");
+        }});
+        chatPanel.addView(top);
+        gap(chatPanel,6);
+
+        ScrollView transcript=new ScrollView(this);
+        transcript.setFillViewport(true);
+        transcript.setBackground(bg(BG,12));
+        chatMessages=new LinearLayout(this);
+        chatMessages.setOrientation(1);
+        chatMessages.setPadding(dp(10),dp(10),dp(10),dp(10));
+        transcript.addView(chatMessages,new ScrollView.LayoutParams(-1,-2));
+        chatPanel.addView(transcript,new LinearLayout.LayoutParams(-1,dp(390)));
+
+        chatStatus=text("Ready when you are.",12,MUTED);
+        chatPanel.addView(chatStatus);
+        gap(chatPanel,5);
+        LinearLayout composer=new LinearLayout(this);
+        composer.setOrientation(0);
+        chatInput=new EditText(this);
+        chatInput.setHint("Ask a study question...");
+        chatInput.setTextColor(Color.WHITE);
+        chatInput.setHintTextColor(MUTED);
+        chatInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        chatInput.setMinLines(1);
+        chatInput.setMaxLines(4);
+        composer.addView(chatInput,new LinearLayout.LayoutParams(0,-2,1));
+        sendButton=button("Send");
+        composer.addView(sendButton,new LinearLayout.LayoutParams(-2,-2));
+        sendButton.setOnClickListener(new View.OnClickListener(){public void onClick(View v){sendTutorMessage();}});
+        chatInput.setOnEditorActionListener((v,actionId,event)->{sendTutorMessage();return true;});
+        chatPanel.addView(composer);
+        renderChat();
+    }
+    void renderChat(){
+        if(chatMessages==null)return;
+        chatMessages.removeAllViews();
+        if(chatHistory.isEmpty()){
+            TextView welcome=text("Namaste Ayush! Main tumhara AI study tutor hoon. Kisi bhi subject ka sawal poochho.",15,Color.WHITE);
+            welcome.setPadding(dp(12),dp(11),dp(12),dp(11));
+            welcome.setBackground(bg(PANEL,14));
+            chatMessages.addView(welcome);
+            return;
+        }
+        for(ChatMessage message:chatHistory){
+            boolean user=message.role.equals("user");
+            TextView bubble=text(message.text,15,user?BG:Color.WHITE);
+            bubble.setPadding(dp(12),dp(10),dp(12),dp(10));
+            bubble.setBackground(bg(user?GREEN:PANEL,14));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.bottomMargin=dp(8);
+            lp.leftMargin=dp(user?35:0);
+            lp.rightMargin=dp(user?0:35);
+            chatMessages.addView(bubble,lp);
+        }
+    }
+    void sendTutorMessage(){
+        if(chatInput==null||sendButton==null)return;
+        String question=chatInput.getText().toString().trim();
+        if(question.isEmpty())return;
+        final String apiKey=getPreferences(0).getString("gemini_api_key","");
+        if(apiKey.isEmpty()){showTab("AI Tutor");return;}
+        chatHistory.add(new ChatMessage("user",question));
+        chatInput.setText("");
+        renderChat();
+        chatStatus.setText("Gemini is thinking...");
+        sendButton.setEnabled(false);
+        networkExecutor.execute(()->{
+            try{
+                String answer=requestGemini(apiKey);
+                runOnUiThread(()->{
+                    chatHistory.add(new ChatMessage("model",answer));
+                    renderChat();
+                    chatStatus.setText("Ready when you are.");
+                    if(sendButton!=null)sendButton.setEnabled(true);
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    chatStatus.setText("Gemini request failed: "+e.getMessage());
+                    if(sendButton!=null)sendButton.setEnabled(true);
+                });
+            }
+        });
+    }
+    String requestGemini(String apiKey)throws Exception{
+        JSONArray contents=new JSONArray();
+        for(ChatMessage message:chatHistory){
+            JSONArray parts=new JSONArray().put(new JSONObject().put("text",message.text));
+            contents.put(new JSONObject().put("role",message.role).put("parts",parts));
+        }
+        JSONArray instructionParts=new JSONArray().put(new JSONObject().put("text","You are AYUSH AI, a kind and accurate Class 10 study tutor. Explain concepts step by step in the student's language. If unsure, say so."));
+        JSONObject systemInstruction=new JSONObject().put("parts",instructionParts);
+        JSONObject payload=new JSONObject().put("contents",contents).put("systemInstruction",systemInstruction);
+        URL url=new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+        HttpURLConnection connection=(HttpURLConnection)url.openConnection();
+        connection.setRequestMethod("POST");
+        connection.setConnectTimeout(20000);
+        connection.setReadTimeout(30000);
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type","application/json; charset=UTF-8");
+        connection.setRequestProperty("x-goog-api-key",apiKey);
+        try(OutputStream out=connection.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}
+        int code=connection.getResponseCode();
+        InputStream stream=code>=200&&code<300?connection.getInputStream():connection.getErrorStream();
+        if(stream==null)throw new IllegalStateException("Gemini returned HTTP "+code);
+        StringBuilder response=new StringBuilder();
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){
+            String line;
+            while((line=reader.readLine())!=null)response.append(line);
+        }finally{connection.disconnect();}
+        JSONObject result=new JSONObject(response.toString());
+        if(code<200||code>=300){
+            JSONObject error=result.optJSONObject("error");
+            String message=error==null?"HTTP "+code:error.optString("message","HTTP "+code);
+            throw new IllegalStateException(message);
+        }
+        return result.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
     }
     void daily(){
         brand();content.addView(text("Daily Study Plan",25,Color.WHITE));content.addView(text("A simple routine. Adjust the times to your tuition and rest.",13,MUTED));gap(content,12);
@@ -84,5 +269,5 @@ public class MainActivity extends Activity {
         for(final String s:ss){LinearLayout c=panel(content);c.addView(text(s,17,Color.WHITE));c.addView(text("Official CBSE sample paper + marking scheme",12,MUTED));Button open=button("Open official CBSE papers");c.addView(open);open.setOnClickListener(new View.OnClickListener(){public void onClick(View v){startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://cbseacademic.nic.in/sqp_classx_2026-27.html")));}});}
         content.addView(text("AYUSH AI will host its own practice sets and answer explanations in a later content update.",12,MUTED));
     }
-    @Override protected void onDestroy(){if(timer!=null)timer.cancel();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){if(timer!=null)timer.cancel();if(tts!=null)tts.shutdown();networkExecutor.shutdownNow();super.onDestroy();}
 }
