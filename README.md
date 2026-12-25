@@ -22,3 +22,5 @@ gradle :app:assembleDebug
 Open **AI Tutor** from Home and use **Manage API keys** to enter keys for Gemini, OpenAI, and/or Claude. Keys are stored in private app preferences and sent directly to the selected provider. Image generation uses OpenAI. Provider use may incur charges. Do not share keys or commit them to the repository.
 
 The app requires internet access for Gemini chat. Other study screens work offline, apart from links to official CBSE papers.
+
+Hourly study reminders are off by default. Turn them on in the three-dot **Settings** menu; notifications include a study nudge and motivational shayari addressed to Lushi. Android may batch reminder delivery to save battery.

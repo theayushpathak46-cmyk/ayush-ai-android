@@ -3,6 +3,10 @@ package com.ayushai.studycoach;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.pm.PackageManager;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
     TextView welcomeResult;
     String selectedProvider="Gemini", pendingImageData="", pendingImageMime="image/jpeg";
     static final int PICK_IMAGE=104;
+    static final int NOTIFICATION_PERMISSION_REQUEST=105;
 
     static class ChatMessage {
         final String role;
@@ -141,6 +146,9 @@ public class MainActivity extends Activity {
         content.removeAllViews();brand();content.addView(text("Settings",26,Color.WHITE));
         Button theme=button("Switch to "+(darkMode?"light":"dark")+" mode");content.addView(theme);theme.setOnClickListener(v->toggleDarkMode());
         Button sound=button("Sound: "+(soundEnabled?"On":"Off"));content.addView(sound);sound.setOnClickListener(v->toggleSound());
+        boolean reminders=getPreferences(0).getBoolean("hourly_reminders",false);
+        Button reminder=button("Hourly shayari notifications: "+(reminders?"On":"Off"));content.addView(reminder);
+        reminder.setOnClickListener(v->setHourlyReminders(!getPreferences(0).getBoolean("hourly_reminders",false)));
         Button keys=button("Manage AI provider API keys");content.addView(keys);keys.setOnClickListener(v->apiSettings());
         Button help=button("Help Center");content.addView(help);help.setOnClickListener(v->helpScreen());
         Button back=button("Back to app");content.addView(back);back.setOnClickListener(v->showTab(currentTab));
@@ -155,6 +163,25 @@ public class MainActivity extends Activity {
     void contactAyush(){
         Intent email=new Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("mailto:theayushpathak46@gmail.com"));
         startActivity(Intent.createChooser(email,"Email Ayush Pathak"));
+    }
+    void setHourlyReminders(boolean enabled){
+        if(enabled&&Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED){
+            getPreferences(0).edit().putBoolean("hourly_reminders",true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},NOTIFICATION_PERMISSION_REQUEST);
+            return;
+        }
+        getPreferences(0).edit().putBoolean("hourly_reminders",enabled).apply();
+        if(enabled)HourlyMotivationReceiver.schedule(this);else HourlyMotivationReceiver.cancel(this);
+        settingsScreen();
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==NOTIFICATION_PERMISSION_REQUEST){
+            boolean granted=grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED;
+            if(granted)HourlyMotivationReceiver.schedule(this);
+            else getPreferences(0).edit().putBoolean("hourly_reminders",false).apply();
+            settingsScreen();
+        }
     }
     void home(){
         brand();TextView h=text("Hello, Ayush 👋",27,Color.WHITE);h.setTypeface(null,1);content.addView(h);content.addView(text("Class 10 • Board 2027 • Study dashboard",14,MUTED));gap(content,12);
@@ -294,6 +321,7 @@ public class MainActivity extends Activity {
     String encode(String value){try{return URLEncoder.encode(value,"UTF-8");}catch(Exception e){return value;}}
     void openUrl(String value){startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(value)));}
     void aiTutor(){
+        content.removeAllViews();
         brand();content.addView(text("AI Tutor",26,Color.WHITE));
         content.addView(text("Gemini • ChatGPT • Claude",14,MUTED));gap(content,10);
         Button settings=button("Manage API keys");content.addView(settings);
