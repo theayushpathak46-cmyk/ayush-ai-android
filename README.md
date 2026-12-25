@@ -1,6 +1,8 @@
 # AYUSH AI
 
-An Android Class 10 study companion with chapter lists, study plans, progress tracking, sample-paper links, text-to-speech, and a Gemini-powered tutor chat.
+Study with Billa is the launcher title for **Ayush Pathak AI**, an Android CBSE Class 10 companion. It opens with Ayush's welcome prompt, then provides five main tabs: Home, PYQ, Sample Paper, AI Video, and Books. Home includes chapter selection, a rotating plan from 1 January 2027, focus timer, and the official CBSE date-sheet page.
+
+The AI tutor supports Gemini, OpenAI ChatGPT, and Claude keys entered on-device; it can solve question images. OpenAI also powers image generation. The AI Video tab creates teaching scripts and links to topic videos.
 
 ## Build
 
@@ -17,6 +19,6 @@ gradle :app:assembleDebug
 
 ## Set up the AI tutor
 
-Open **AI Tutor** in the app, create a Gemini API key in Google AI Studio, and enter it on the device. The app stores the key in its private app preferences and sends tutor requests directly to Google's Gemini API. Do not share the key or commit it to the repository.
+Open **AI Tutor** from Home and use **Manage API keys** to enter keys for Gemini, OpenAI, and/or Claude. Keys are stored in private app preferences and sent directly to the selected provider. Image generation uses OpenAI. Provider use may incur charges. Do not share keys or commit them to the repository.
 
 The app requires internet access for Gemini chat. Other study screens work offline, apart from links to official CBSE papers.
